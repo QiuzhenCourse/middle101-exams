@@ -1,0 +1,46 @@
+name: Publish exam files
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate static papers
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, json
+          for p in pathlib.Path("public").rglob("*"):
+              if p.is_dir() or str(p)=="public/index.html": continue
+              if p.is_symlink() or not re.fullmatch(r'public/26fall/(quiz-\d\d|demo-[a-z0-9-]+)\.(ipynb|json)', str(p)):
+                  raise SystemExit(f"Unexpected file {p}")
+              obj=json.loads(p.read_bytes())
+              if p.suffix==".ipynb":
+                  assert obj["nbformat"]==4 and len(obj["cells"])>0
+              else:
+                  assert p.with_suffix(".ipynb").is_file()
+                  assert re.fullmatch(r'https://send2me\.cn/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?',obj["uploadUrl"])
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: site
+        with:
+          reporting_interval: 3000

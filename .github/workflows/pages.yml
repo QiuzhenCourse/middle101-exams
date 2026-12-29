@@ -25,17 +25,42 @@ jobs:
       - name: Validate static papers
         run: |
           python3 - <<'PY'
-          import pathlib, re, json
+          import hashlib, pathlib, re, json
+          root=pathlib.Path("public/26fall/homework")
+          root.mkdir(parents=True,exist_ok=True)
+          items=[]
+          inbox=r'https://send2me\.cn/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?'
           for p in pathlib.Path("public").rglob("*"):
+              if p.is_symlink(): raise SystemExit("Unexpected symlink")
               if p.is_dir() or str(p)=="public/index.html": continue
-              if p.is_symlink() or not re.fullmatch(r'public/26fall/(quiz-\d\d|demo-[a-z0-9-]+)\.(ipynb|json)', str(p)):
+              if p.parent==root:
+                  if re.fullmatch(r"hw-(?:demo|[0-9]{2})-[a-f0-9]{64}\.ipynb",p.name):
+                      raw=p.read_bytes()
+                      assert hashlib.sha256(raw).hexdigest()==p.stem.rsplit("-",1)[1]
+                      nb=json.loads(raw)
+                      assert nb["nbformat"]==4 and nb["cells"]
+                  elif re.fullmatch(r"hw-(?:demo|[0-9]{2})\.json",p.name):
+                      obj=json.loads(p.read_bytes())
+                      assert obj["id"]==p.stem and obj["id"] not in ("hw-00","hw-09")
+                      assert type(obj["publishedAt"])==int and type(obj["visible"])==bool
+                      assert isinstance(obj["title"],str) and 0<len(obj["title"])<=80
+                      assert isinstance(obj["description"],str) and len(obj["description"])<=500
+                      assert re.fullmatch(inbox,obj["uploadUrl"])
+                      assert re.fullmatch("[a-f0-9]{64}",obj["hash"])
+                      assert (root/(p.stem+"-"+obj["hash"]+".ipynb")).is_file()
+                      if obj["visible"]: items.append(obj)
+                  else: raise SystemExit(f"Unexpected homework path {p}")
+                  continue
+              if not re.fullmatch(r'public/26fall/(quiz-\d\d|demo-[a-z0-9-]+)\.(ipynb|json)', str(p)):
                   raise SystemExit(f"Unexpected file {p}")
               obj=json.loads(p.read_bytes())
               if p.suffix==".ipynb":
                   assert obj["nbformat"]==4 and len(obj["cells"])>0
               else:
                   assert p.with_suffix(".ipynb").is_file()
-                  assert re.fullmatch(r'https://send2me\.cn/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?',obj["uploadUrl"])
+                  assert re.fullmatch(inbox,obj["uploadUrl"])
+          items.sort(key=lambda item: item["publishedAt"],reverse=True)
+          (root/"index.json").write_text(json.dumps(items,ensure_ascii=False))
           PY
       - uses: actions/upload-pages-artifact@v4
         with:

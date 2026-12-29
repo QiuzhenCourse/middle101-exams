@@ -41,7 +41,7 @@ jobs:
                       assert nb["nbformat"]==4 and nb["cells"]
                   elif re.fullmatch(r"hw-(?:demo|[0-9]{2})\.json",p.name):
                       obj=json.loads(p.read_bytes())
-                      assert obj["id"]==p.stem and obj["id"] not in ("hw-00","hw-09")
+                      assert obj["id"]==p.stem and obj["id"]!="hw-00"
                       assert type(obj["publishedAt"])==int and type(obj["visible"])==bool
                       assert isinstance(obj["title"],str) and 0<len(obj["title"])<=80
                       assert isinstance(obj["description"],str) and len(obj["description"])<=500
